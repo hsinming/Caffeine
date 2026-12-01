@@ -5,13 +5,16 @@
 ;     main window; 0 at first), and IsWindowVisible asks the windows' own styles. AutoHotkey's window functions use both.
 ;   Send gives ^c, ^v and ^a to the focused control of that window as WM_COPY, WM_PASTE and EM_SETSEL. Any other key throws:
 ;     a drive that needs it must fail and not pass by accident. Each is reported as AHKPROBE|log|{"send":...}.
+;     When that window's thread has lost its focus (a popup menu of the app took the activation, and WinActivate does
+;     nothing because the window already reads as active), the key goes to the last focused control the probe saw in that
+;     window: a real window gets its focus back with the activation.
 ; shortcut: SendInput, SendEvent, SendText, SendPlay, Click and ControlSend are not replaced; the station refuses the first
 ; ones in silence. Extend this file when an app needs one.
 
 #Include %A_LineFile%\..\AhkProbe.ahk
 
 class AhkProbeInput {
-    static Foreground := Buffer(8, 0)
+    static Foreground := Buffer(8, 0), LastFocus := 0
     static __New() {
         if A_PtrSize != 8
             throw Error("AhkProbeInput needs 64-bit AutoHotkey.")
@@ -21,7 +24,7 @@ class AhkProbeInput {
         this.Replace("IsWindowVisible", "534883EC204889CB" "4889D9BAF0FFFFFF48B8", this.Address("GetWindowLongW")
             , "FFD0A900000010742B4889D9BA0100000048B8", this.Address("GetAncestor"), "FFD04889C348B9", DllCall("GetDesktopWindow", "Ptr")
             , "4839C874094885C075BA" "31C0EB05" "B801000000" "4883C4205BC3")
-        OnMessage(DllCall("RegisterWindowMessageW", "Str", "AppDriveForeground", "UInt"), (wParam, *) => (NumPut("Ptr", wParam, this.Foreground), 1))
+        OnMessage(DllCall("RegisterWindowMessageW", "Str", "AppDriveForeground", "UInt"), (wParam, *) => ((wParam != NumGet(this.Foreground, "Ptr")) && (this.LastFocus := 0), NumPut("Ptr", wParam, this.Foreground), this.Focus(), 1))
     }
     static Address(name) {
         local address := DllCall("GetProcAddress", "Ptr", DllCall("GetModuleHandleW", "Str", "user32", "Ptr"), "AStr", name, "Ptr")
@@ -52,8 +55,11 @@ class AhkProbeInput {
         NumPut("UInt", 72, info)
         if !window || !DllCall("GetGUIThreadInfo", "UInt", DllCall("GetWindowThreadProcessId", "Ptr", window, "Ptr", 0, "UInt"), "Ptr", info)
             return 0
-        local focus := NumGet(info, 16, "Ptr")
-        return (focus = window || DllCall("IsChild", "Ptr", window, "Ptr", focus)) ? focus : 0
+        local focus := NumGet(info, 16, "Ptr"), last := this.LastFocus
+        if focus && (focus = window || DllCall("IsChild", "Ptr", window, "Ptr", focus))
+            return this.LastFocus := focus
+        ; Lost focus: the activation comes back to this window, and with it the control it had focused
+        return (last && DllCall("IsWindow", "Ptr", last) && (last = window || DllCall("IsChild", "Ptr", window, "Ptr", last))) ? last : 0
     }
 }
 
