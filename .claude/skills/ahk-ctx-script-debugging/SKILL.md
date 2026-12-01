@@ -234,6 +234,9 @@ node "<skill>\scripts\AppDrive.mjs" $e stop
   `LOCALAPPDATA`. `WEBVIEW2_*` variables do not isolate it.
 - `click` waits up to 5 s for the element to be enabled, still and uncovered, then sends real mouse
   input. With several pages open, add `--page <part of the URL>`.
+- `--scheme light|dark` makes one step see that `prefers-color-scheme`, for example to `eval` or
+  `screenshot` a page in either theme. It emulates the media query only: native controls and the title bar keep the desktop's
+  theme, which is the user's own setting (`AppsUseLightTheme`) and stays as it is.
 - Every step exits 1 on failure and is added to `steps.jsonl`. The `stop` verdict in `result.json`
   judges the process (`errors[]`, hang, crash; `resident: false` means the app exited by itself); the steps judge the page. A drive passes when both do.
 - Evidence kept: `steps.jsonl`, `*.png`, the `Logs` folder and `*.log` beside the script, `session.json`, `result.json`.
@@ -246,7 +249,9 @@ node "<skill>\scripts\AppDrive.mjs" $e stop
 - **Keys and active window**: a station without a user has neither, so `AhkProbeInput.ahk` supplies them inside the app.
   Send the registered message `AppDriveForeground` (wParam: the window) to the app's main window from a process of the stand-in:
   that window is then the active one. `Send` hands `^c`, `^v` and `^a` to its focused control and throws on any other key;
-  each is in `logs` of `result.json`. Fire a hotkey by posting `WM_HOTKEY` with its index to the main window.
+  each is in `logs` of `result.json`. When that window's thread has lost its focus (an app's popup menu took the
+  activation), the key goes to the last focused control the probe saw in that window, as a real window gets its focus
+  back with the activation. Fire a hotkey by posting `WM_HOTKEY` with its index to the main window.
   `IsWindowVisible` is false for every window outside the app's own process: test `WS_VISIBLE` instead. So an AutoHotkey
   stand-in must hold its `Gui` in a variable: AutoHotkey destroys a Gui nothing refers to unless it is visible.
 - The registry, `%APPDATA%`, `%TEMP%` and the network are still the user's. The drive

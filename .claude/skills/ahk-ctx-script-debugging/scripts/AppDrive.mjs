@@ -1,5 +1,6 @@
 // Operates an app started by `Invoke-AhkProbe.ps1 -Mode Drive`, over CDP. Needs Node 22+ and no package.
-//   node AppDrive.mjs <evidenceDir> doctor | eval <js> | click <css> | screenshot <name> | stop   [--page <part of the URL>]
+//   node AppDrive.mjs <evidenceDir> doctor | eval <js> | click <css> | screenshot <name> | stop   [--page <part of the URL>] [--scheme light|dark]
+// --scheme emulates prefers-color-scheme for that one step; native controls and the title bar keep the desktop's theme.
 // Each call is one step: it prints one JSON object, appends it to steps.jsonl, and exits 1 when not ok.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -7,6 +8,8 @@ import path from 'node:path';
 const args = process.argv.slice(2);
 const pageFlag = args.indexOf('--page');
 const pageFilter = pageFlag < 0 ? '' : args.splice(pageFlag, 2)[1] ?? '';
+const schemeFlag = args.indexOf('--scheme');
+const scheme = schemeFlag < 0 ? undefined : args.splice(schemeFlag, 2)[1] ?? '';
 const [dir, command, arg] = args;
 const file = name => path.join(dir, name);
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -54,6 +57,8 @@ async function connect(waitMs = 5000) {
     if (x) throw new Error(x.exception?.description ?? JSON.stringify(x.exception?.value) ?? x.text);
     return r.result.value ?? r.result.unserializableValue ?? null;
   };
+  // The emulation lasts as long as this CDP session, so it ends with the step.
+  if (scheme) await send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: scheme }] });
   return { page, send, evaluate, called };
 }
 
@@ -122,12 +127,13 @@ const commands = {
 };
 
 if (!dir || !command) {
-  console.error('usage: node AppDrive.mjs <evidenceDir> doctor|eval|click|screenshot|stop [argument] [--page <part of the URL>]');
+  console.error('usage: node AppDrive.mjs <evidenceDir> doctor|eval|click|screenshot|stop [argument] [--page <part of the URL>] [--scheme light|dark]');
   process.exit(1);
 }
 const started = Date.now();
-const step = { time: new Date().toISOString(), command, arg, page: pageFilter || undefined, ok: true };
+const step = { time: new Date().toISOString(), command, arg, page: pageFilter || undefined, scheme, ok: true };
 try {
+  if (scheme !== undefined && !['light', 'dark'].includes(scheme)) throw new Error('--scheme: light or dark');
   if (!Object.hasOwn(commands, command)) throw new Error('unknown command');
   step.value = await commands[command]();
 } catch (e) {
