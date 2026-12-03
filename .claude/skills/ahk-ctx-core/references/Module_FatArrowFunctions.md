@@ -50,8 +50,9 @@ Check generated code against every rule before output. ✗ marks a common wrong 
   ✗ `{increment: () => ++count}` then `c.increment()` throws (too many arguments) → ✓ `{increment: (this) => ++count}`
 - **Captured variables are shared.** A fat arrow inside a function that refers to outer locals is a closure; it sees the variable's current value at call time. Closures created in one call (for example inside a loop) share the same variables.
   ✗ Lambdas created in one loop each "remember" a different `i` → ✓ create each lambda in a separate factory call
-- **A closure cannot read a `for` loop variable.** Inside the loop or after it, the closure sees the variable as unset and throws UnsetError (tested on v2.0.30, with `for v` and `for k, v`). Copy the value to an ordinary local first; the closure reads the copy.
-  ✗ `for opt in opts` then `() => Gui(opt)` → ✓ `local guiOpt := opt` then `() => Gui(guiOpt)`
+- **A closure cannot read a `for` loop variable.** Inside the loop or after it, the closure sees the value the variable had before the loop, and throws UnsetError when it had none (tested on v2.0.30 and v2.0.33, with `for v` and `for k, v`). A closure called after the loop needs a factory call or `Bind` per value: a copy to an ordinary local is one shared variable, so every closure then reads the last value.
+  ✗ `for opt in opts` then `fns.Push(() => Gui(opt))` → ✓ `fns.Push(MakeGui(opt))` with `MakeGui(o) => () => Gui(o)`, or `fns.Push(((o) => Gui(o)).Bind(opt))`
+  A copy (`local guiOpt := opt` then `() => Gui(guiOpt)`) works only when the closure runs in the same iteration.
 - **Getter-only fat-arrow properties are read-only.** If no setter is defined or inherited, assigning to the property throws. Use `Prop { get => ... set => ... }` or `set { ... }` for write access.
   ✗ `obj.version := "3.0"` with `version => expr` → ✓ `version { get => ... set => ... }`
 - **Self-reference.** Inside a function, `f := (n) => ... f(n - 1)` captures `f` and creates a reference cycle (closure → `f` → closure). Use the named form `f := F(n) => ... F(n - 1)`.
@@ -63,7 +64,7 @@ Check generated code against every rule before output. ✗ marks a common wrong 
 | Load-time error | `=> {` used as a block body | Use a single expression or a named function |
 | `Error` (too many parameters) | Lambda in an object property called as `obj.prop()` without a leading `this` parameter | Add `(this, ...)` or use `obj.prop.Call()` |
 | `PropertyError` / `Error` | Assigning to a getter-only property | Add a setter |
-| `UnsetError` ("This local variable has not been assigned a value") | A closure reads a `for` loop variable | Copy the loop variable to a local before the closure |
+| `UnsetError` ("This local variable has not been assigned a value") | A closure reads a `for` loop variable | Build each closure in a factory call, or `Bind` the value |
 
 ## TIER 1 — Basic Arrow Function Syntax
 > METHODS COVERED: `=>` one-parameter · several-parameter · no-parameter forms
