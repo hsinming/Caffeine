@@ -59,5 +59,6 @@ Every other `ahk-ctx-*` reference Skill loads `references/Module_Instructions.md
 
 ## Verification
 
-Report snippets as compiled only after `AutoHotkey64.exe /ErrorStdOut path\to\script.ahk` passed on a
-Windows AHK v2 interpreter; static review is not equivalent.
+Report snippets as compiled only after `ahk-ctx-script-debugging` Step 1 (`scripts/Invoke-AhkProbe.ps1
+-Mode Validate`, on a hidden desktop, so no dialog reaches the user) passed on a Windows AHK v2
+interpreter; static review is not equivalent.

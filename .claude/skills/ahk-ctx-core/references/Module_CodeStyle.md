@@ -77,7 +77,7 @@ functionName(param) {
 * **Braces `{}`**: Must be balanced. Each opening `{` must have a corresponding closing `}`.
 * **Parentheses `()`**: Balanced pairs required.
 * **Brackets `[]`**: Balanced for Array literals, indexing, and property access.
-* **Interpreter validation is authoritative**: a naive scan for matching delimiters can be fooled by strings, comments, escaped quotes, and continuation sections — verify changed `.ahk` files with `AutoHotkey.exe /ErrorStdOut` when a Windows AHK v2 runtime is available.
+* **Interpreter validation is authoritative**: a naive scan for matching delimiters can be fooled by strings, comments, escaped quotes, and continuation sections — verify changed `.ahk` files with `ahk-ctx-script-debugging` Step 1 (`scripts/Invoke-AhkProbe.ps1 -Mode Validate`, on a hidden desktop) when a Windows AHK v2 runtime is available.
 
 ### Common Issues and Resolution
 
