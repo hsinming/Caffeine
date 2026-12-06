@@ -4,6 +4,20 @@
     "ponytail@ponytail": true,
     "asd-ste100@asd-ste100": true
   },
+  "hooks": {
+    "PreToolUse": [
+      {
+        "matcher": "Bash|PowerShell",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "node",
+            "args": ["${CLAUDE_PROJECT_DIR}/.claude/hooks/ShellGuard.mjs"]
+          }
+        ]
+      }
+    ]
+  },
   "permissions": {
     "deny": [
       "Bash(git commit *--no-v*)",
