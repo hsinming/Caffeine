@@ -59,6 +59,6 @@ Every other `ahk-ctx-*` reference Skill loads `references/Module_Instructions.md
 
 ## Verification
 
-Report snippets as compiled only after `ahk-ctx-script-debugging` Step 1 (`scripts/Invoke-AhkProbe.ps1
--Mode Validate`, on a hidden desktop, so no dialog reaches the user) passed on a Windows AHK v2
-interpreter; static review is not equivalent.
+Report snippets as compiled only after they pass `ahk-ctx-script-debugging` Step 1 (its bundled
+runner, `scripts/Invoke-AhkProbe.ps1`, plus its name-case check) on a Windows AHK v2 interpreter;
+static review is not equivalent. Without that skill, report the check as not run.
