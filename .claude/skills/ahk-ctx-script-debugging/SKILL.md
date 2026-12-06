@@ -284,6 +284,10 @@ MSYS_NO_PATHCONV=1 timeout 15 "C:\Program Files\AutoHotkey\v2\AutoHotkey64.exe" 
 `timeout` signals only its own child, so it is PID-safe. Python's `subprocess.run(..., timeout=15)`
 avoids the shell layer entirely.
 
+This call runs on the user's desktop, and `/ErrorStdOut` reroutes load errors only: a `#Warn`
+warning in MsgBox mode still opens a dialog there, and the call waits on it until `timeout` ends it.
+Validate one entry script at a time, never every file in a loop, and tell the user a dialog may appear.
+
 ## Quick checklist
 
 - [ ] Every AHK launch went through the runner (or a PID-safe timeout), never a bare call.
