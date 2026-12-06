@@ -136,10 +136,10 @@ $Syntax   = $null
 $RunDir   = Join-Path ([IO.Path]::GetTempPath()) ("caffeine-tests-" + [guid]::NewGuid().ToString("N").Substring(0, 8))
 New-Item -ItemType Directory -Path $RunDir | Out-Null
 
-function Add-Failure($suite, $test, $expected, $actual, $file) {
+function Add-Failure($suite, $test, $expected, $actual, $file, $line = $null) {
     [void]$Failures.Add([ordered]@{
         suite = $suite; test = $test; expected = $expected; actual = $actual
-        file = $file; line = $null; stack = $null
+        file = $file; line = $line; stack = $null
     })
 }
 
@@ -177,26 +177,32 @@ function Invoke-Ahk($suite, $script, $include) {
         return
     }
 
-    # Stdout holds #Warn warnings ("path (line) : ==> Warning: ..." plus "Specifically: ...") and the JSON line.
+    # Stdout holds #Warn warnings ("path (line) : ==> Warning: ..." plus "Specifically: ...") and, last,
+    # the JSON that Assert.ahk writes on exit (with no newline, so it may follow other text on its line).
     $reported = 0
-    $json = $null
+    $rest = @()
     $lines = $out -split "\r?\n"
     for ($i = 0; $i -lt $lines.Count; $i++) {
         if ($lines[$i] -match '^(.+?) \((\d+)\) : ==> (Warning: .+)$') {
             $file = $Matches[1].Trim()
+            $line = [int]$Matches[2]
             $what = $Matches[3].Trim()
             if ($i + 1 -lt $lines.Count -and $lines[$i + 1] -match '^\s+Specifically:') { $what += " " + $lines[$i + 1].Trim(); $i++ }
             $script:Total++
-            Add-Failure $suite "(#Warn)" "no warning" $what $file
-            $reported++
-        } elseif ($lines[$i].StartsWith("{")) {
-            $json = $lines[$i]
+            Add-Failure $suite "(#Warn)" "no warning" $what $file $line
+        } else {
+            $rest += $lines[$i]
         }
     }
-    if ($json) {
-        $r = $json | ConvertFrom-Json
+    $text = $rest -join "`n"
+    $start = $text.IndexOf("{")
+    if ($start -ge 0) {
+        $r = $text.Substring($start) | ConvertFrom-Json
         $script:Total += $r.total - 1 # the process itself was counted above
         foreach ($f in $r.failures) { [void]$Failures.Add($f); $reported++ }
+    } elseif ($exitCode -eq 0) {
+        Add-Failure $suite "(no result)" "test results as JSON on stdout" "none: $($text.Trim())" $script
+        return
     }
     if ($exitCode -ne 0 -and $reported -eq 0) {
         Add-Failure $suite "(process)" "exit code 0" "exit code ${exitCode}: $($err.Trim())" $script

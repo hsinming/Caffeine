@@ -8,7 +8,7 @@ AutoHotkey v2 tray app that prevents Windows sleep/display-off via `SetThreadExe
 
 `.\build.ps1` compiles `caffeine.ahk` to `dist\Caffeine.exe` (or `-Output <path>`) and doubles as the compile check. Run the script with `AutoHotkey.exe caffeine.ahk` (AutoHotkey v2). Ahk2Exe directives are comments at the top of `caffeine.ahk`.
 
-`.\test.ps1` runs the smoke test (`tests\smoke.ahk` against `caffeine.ahk`) and every `tests\*_test.ahk` headless, writes `test-result.json`, and exits non-zero on any failure. Tests use `Test(name, fn)` and `AssertEqual` from `tests\Assert.ahk`; pure logic lives in `core.ahk` and takes `now` as a parameter.
+`.\test.ps1` runs the smoke test (`tests\smoke.ahk` against `caffeine.ahk`) and every `tests\*_test.ahk` headless, writes `test-result.json`, and exits non-zero on any failure. Each process runs on a private desktop, so a dialog or the tray icon never reaches the user's screen: a test that waits on a dialog fails at the 30 s timeout, and a `#Warn` warning is a failure. Tests use `Test(name, fn)` and `AssertEqual` from `tests\Assert.ahk`; pure logic lives in `core.ahk` and takes `now` as a parameter.
 
 ### Rendering quirk
 `.\build.ps1` can render as `.uild.ps1`, because `\b` looks like a backspace escape. The file bytes are correct; keep the name as written.
