@@ -261,7 +261,7 @@ node "<skill>\scripts\AppDrive.mjs" $e stop
   must find. When all is up it writes the ready file (write, then rename): a JSON object of environment
   variables for the app. It ends with the drive; if it ends earlier, the drive fails. Its output is `stand-in.log`.
 - The app sees `AIH_DRIVE=synthetic` in every drive: it must refuse to start when a stand-in is missing.
-- **Live Drive** (a real system, ADR 0002 of ahk-home-repo): run `scripts\Invoke-LiveDrive.ps1 -System <s> -Feature <f>`
+- **Live Drive** (a real system, ADR 0002 of home-repo): run `scripts\Invoke-LiveDrive.ps1 -System <s> -Feature <f>`
   alone in one command, with the app repo as working folder (`pwsh -WorkingDirectory <repo> -File …`). The
   `PreToolUse` hook `scripts\LiveDriveHook.mjs` asks for that one run and leaves a single-use marker; without it the
   command refuses (exit 6). The app's `tools\drive\live.json` names its systems, features and credentials, and the

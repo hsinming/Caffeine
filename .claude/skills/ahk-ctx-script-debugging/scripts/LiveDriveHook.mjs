@@ -1,4 +1,4 @@
-// PreToolUse hook of the Live Drive (ahk-home-repo ADR 0002, decision 2). Matcher: Bash|PowerShell.
+// PreToolUse hook of the Live Drive (home-repo ADR 0002, decision 2). Matcher: Bash|PowerShell.
 // A command that runs Invoke-LiveDrive.ps1 gets "ask", naming its system and feature, and leaves the single-use
 // marker that Invoke-LiveDrive.ps1 needs: %LOCALAPPDATA%\AppDrive\live-marker.json. Any other command passes untouched.
 // A command that chains another one, or names no system or feature, is denied: one approval covers one run.
@@ -7,8 +7,10 @@ import path from 'node:path';
 
 const input = JSON.parse(fs.readFileSync(0, 'utf8'));
 const command = String(input.tool_input?.command ?? '');
-const marker = path.join(process.env.LOCALAPPDATA, 'AppDrive', 'live-marker.json');
 if (!/Invoke-LiveDrive\.ps1/i.test(command)) process.exit(0);
+// No LOCALAPPDATA (macOS): no marker can exist, and Invoke-LiveDrive.ps1 refuses without one, so pass.
+if (!process.env.LOCALAPPDATA) process.exit(0);
+const marker = path.join(process.env.LOCALAPPDATA, 'AppDrive', 'live-marker.json');
 // Every command that names it starts from no marker; only an ask below leaves one. So a run written another way
 // (a dot-source, -Command) never uses a marker that a declined run left.
 fs.rmSync(marker, { force: true });

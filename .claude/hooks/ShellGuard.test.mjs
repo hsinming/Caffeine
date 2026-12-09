@@ -47,7 +47,7 @@ test('an exception with a reason asks the user', () => {
   assert.equal(capture.permissionDecision, 'ask');
 });
 
-// A public repo copies these files byte for byte (ahk-home-repo tools\Check-ForkSync.ps1).
+// A public repo copies these files byte for byte (home-repo tools\Check-ForkSync.ps1).
 test('the hook and its test hold no machine path', () => {
   for (const f of ['ShellGuard.mjs', 'ShellGuard.test.mjs']) {
     const text = fs.readFileSync(new URL(f, import.meta.url), 'utf8');

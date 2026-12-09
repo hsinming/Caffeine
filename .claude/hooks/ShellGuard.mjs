@@ -5,7 +5,7 @@ import fs from 'node:fs';
 import { pathToFileURL } from 'node:url';
 
 const EDIT = 'Use the Edit tool, or write a spec with the Write tool and run '
-  + 'pwsh -NoProfile -File <ahk-home-repo>\\tools\\Edit-Literal.ps1 -Path <file> -Spec <spec>: '
+  + 'pwsh -NoProfile -File <home-repo>\\tools\\Edit-Literal.ps1 -Path <file> -Spec <spec>: '
   + 'it keeps BOM and CRLF and writes nothing when an anchor is missing.';
 
 // [name, test(tool, command), reason]

@@ -1,6 +1,6 @@
 ﻿<#
 .SYNOPSIS
-    Run one Live Drive (ahk-home-repo ADR 0002): one real system, one feature, after the user permitted that one run.
+    Run one Live Drive (home-repo ADR 0002): one real system, one feature, after the user permitted that one run.
 
 .DESCRIPTION
     Refuses (BLOCKED, exit 6) without the single-use marker that LiveDriveHook.mjs leaves when the user is asked to
