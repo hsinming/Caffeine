@@ -28,10 +28,12 @@
 .EXAMPLE
     .\Invoke-AhkProbe.ps1 -Script C:\proj\app.ahk -Mode Validate
     .\Invoke-AhkProbe.ps1 -Script C:\proj\app.ahk -Persistent -Hotkey 0 -StubDialogs
+    .\Invoke-AhkProbe.ps1 -Script C:\proj\fetch.ahk -TimeoutSec 3000 -Arguments ChestXR, images
+    pwsh -File Invoke-AhkProbe.ps1 -Script C:\proj\fetch.ahk -TimeoutSec 3000 ChestXR images
 #>
-[CmdletBinding()]
+[CmdletBinding(PositionalBinding = $false)]
 param(
-    [Parameter(Mandatory)] [string] $Script,
+    [Parameter(Mandatory, Position = 0)] [string] $Script,
     [ValidateSet('Run', 'Validate', 'Drive')] [string] $Mode = 'Run',
     [int] $TimeoutSec = 10,
     [switch] $Persistent,          # expected to stay resident: observe for TimeoutSec, then judge
@@ -42,9 +44,15 @@ param(
     [switch] $AllowCollision,      # with -VisibleDesktop: run although the same script is already running
     [string] $EvidenceDir,         # Drive: a new folder that the app's repo ignores
     [string] $StandIn,             # Drive: the app repo's stand-in script (.mjs)
-    [string] $AhkExe
+    [string] $AhkExe,
+    # The script's own arguments (A_Args): -Arguments a, b, or the trailing words of pwsh -File, which passes no array.
+    [Parameter(ValueFromRemainingArguments)] [string[]] $Arguments = @()
 )
 $ErrorActionPreference = 'Stop'
+# Each argument is passed in double quotes: a quote inside one, or a final backslash (\"), would split or merge arguments.
+if ($Arguments -match '"|\\$') { throw '-Arguments cannot contain a double quote or end with a backslash.' }
+# An unknown option lands in the remaining words; refuse it instead of passing it to the script.
+if ($Arguments -like '-*') { throw "Unknown option or dash argument: $(@($Arguments -like '-*') -join ' ')" }
 
 if (-not ('AhkProbeSandbox' -as [type])) {
     # C# 5 only: Windows PowerShell 5.1 compiles this with its own csc.
@@ -384,7 +392,7 @@ if ($drive) {
     # Credentials of a Live Drive are for its stand-in alone, never the app.
     Get-ChildItem env:APPDRIVE_SECRET_* | ForEach-Object { $childEnv[$_.Name] = $null }
 }
-$argList += $target
+$argList += @($target) + $Arguments
 
 $env:AHKPROBE_ONERROR = $OnError      # the target inherits it
 $sb = [AhkProbeSandbox]::new()

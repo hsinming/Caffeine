@@ -115,6 +115,7 @@ continuation sections are ignored.
 | `-Persistent` | The script is expected to stay resident: observe for `-TimeoutSec`, then judge |
 | `-Hotkey 0,2` | After the probe is ready, post `WM_HOTKEY` with these indexes (definition order, from 0) to the AHK main window of the spawned PID only. Works for plain, `$`, and `~` hotkeys; it cannot simulate low-level hook input (mouse hotkeys, `GetKeyState`) |
 | `-StubDialogs` | Load `AhkProbeDialogStubs.ahk` |
+| `-Arguments a, b` | Pass the script's own arguments (`A_Args`). Under `pwsh -File`, which passes no array, put them last as plain words: `... -TimeoutSec 60 a b`. No double quote, no final backslash, no leading dash |
 | `-OnError continue` | Report each uncaught error and keep running (default `exit`: report, then exit 3) |
 | `-VisibleDesktop` | Run on the user's desktop: windows show, and the collision check below applies |
 | `-AllowCollision` | With `-VisibleDesktop`: run although the same script path is already running (see Step 4) |
