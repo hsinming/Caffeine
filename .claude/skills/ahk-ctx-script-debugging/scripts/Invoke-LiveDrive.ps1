@@ -11,6 +11,8 @@
         { "runner": "tools/drive/walk.mjs",
           "systems": { "<System>": { "hospital": true, "features": ["<feature>"],
                                      "credentials": { "<NAME>": { "ini": "settings.ini", "section": "<s>", "key": "<k>" } } } } }
+    A credential the app keeps in Windows Credential Manager (home-repo ADR 0006) is { "target": "<App>:<section>" } instead:
+    a generic credential, read with CredReadW. A username stays an ini credential.
     It reads the credentials (this command alone does) and runs: node <runner> <feature> --live <System>, with
     APPDRIVE_LIVE=<System> and APPDRIVE_SECRET_<NAME> for each credential; Invoke-AhkProbe.ps1 keeps those from the app.
     A hospital system also gets APPDRIVE_LIVE_HOSPITAL=1 (no DevTools port) and APPDRIVE_EVIDENCE_ROOT=<repo>\live-results,
@@ -60,12 +62,35 @@ $runner = Join-Path $repo $live.runner
 $secrets = @{}
 foreach ($credential in $(if ($spec.credentials) { $spec.credentials.PSObject.Properties })) {
     $from = $credential.Value
-    $section = ''
-    $value = foreach ($line in Get-Content (Join-Path $repo $from.ini) -ErrorAction SilentlyContinue) {
-        if ($line -match '^\s*\[(.+?)\]') { $section = $Matches[1] }
-        elseif ($section -eq $from.section -and $line -match "^\s*$([regex]::Escape($from.key))\s*=\s*`"?(.*?)`"?\s*$") { $Matches[1] }
+    if ($from.target) {
+        if (-not ('LiveDrive.Vault' -as [type])) {
+            Add-Type -Namespace LiveDrive -Name Vault -MemberDefinition @'
+[StructLayout(LayoutKind.Sequential)]
+public struct CREDENTIAL { public int Flags; public int Type; public IntPtr TargetName; public IntPtr Comment; public long LastWritten;
+    public int CredentialBlobSize; public IntPtr CredentialBlob; public int Persist; public int AttributeCount; public IntPtr Attributes;
+    public IntPtr TargetAlias; public IntPtr UserName; }
+[DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)]
+static extern bool CredReadW(string target, int type, int flags, out IntPtr credential);
+[DllImport("advapi32.dll")] static extern void CredFree(IntPtr buffer);
+// A generic credential (CRED_TYPE_GENERIC = 1) whose blob is UTF-16 text, as the apps and cmdkey /generic write it.
+public static string Read(string target) {
+    IntPtr p;
+    if (!CredReadW(target, 1, 0, out p)) return null;
+    try { var c = (CREDENTIAL)Marshal.PtrToStructure(p, typeof(CREDENTIAL)); return c.CredentialBlobSize == 0 ? null : Marshal.PtrToStringUni(c.CredentialBlob, c.CredentialBlobSize / 2); }
+    finally { CredFree(p); }
+}
+'@
+        }
+        $value = [LiveDrive.Vault]::Read($from.target)
+        if (-not "$value") { Stop-Drive "no credential $($credential.Name) in Credential Manager $($from.target)" }
+    } else {
+        $section = ''
+        $value = foreach ($line in Get-Content (Join-Path $repo $from.ini) -ErrorAction SilentlyContinue) {
+            if ($line -match '^\s*\[(.+?)\]') { $section = $Matches[1] }
+            elseif ($section -eq $from.section -and $line -match "^\s*$([regex]::Escape($from.key))\s*=\s*`"?(.*?)`"?\s*$") { $Matches[1] }
+        }
+        if (-not "$value") { Stop-Drive "no credential $($credential.Name) in $($from.ini) [$($from.section)] $($from.key)" }
     }
-    if (-not "$value") { Stop-Drive "no credential $($credential.Name) in $($from.ini) [$($from.section)] $($from.key)" }
     $secrets["APPDRIVE_SECRET_$($credential.Name)"] = "$value"
 }
 
