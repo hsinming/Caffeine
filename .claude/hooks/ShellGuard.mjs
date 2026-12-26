@@ -27,6 +27,11 @@ export const RULES = [
     + 'Run tests with the repo\'s test runner. Validate or run one script with '
     + '.claude\\skills\\ahk-ctx-script-debugging\\scripts\\Invoke-AhkProbe.ps1 -Script <file> -Mode Validate (or Run): '
     + 'it uses a hidden desktop and reports warnings as JSON. Validate the entry script, not every .ahk file.'],
+  // Every link is denied, not only one in Temp: the path is often in a variable or relative to the current folder.
+  ['directory-link', (tool, c) => /\b(New-Item|ni)\b[\s\S]*?\s-(ItemType|Type)[\s:]+['"]?(Junction|SymbolicLink)\b/i.test(c)
+      || /\bmklink\b[^\n;|&]*\s\/{1,2}[jd](?=[\s"']|$)/i.test(c),
+    'Windows empties the Temp folder at logoff and follows links in it: links left in a scratchpad wiped whole repos. '
+    + 'Copy the files, or use git worktree add.'],
 ];
 
 // The decision for one tool call: null to pass it, else {permissionDecision, permissionDecisionReason}.
