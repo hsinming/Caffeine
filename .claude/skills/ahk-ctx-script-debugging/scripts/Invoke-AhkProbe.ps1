@@ -19,6 +19,7 @@
     user's own running copy. A dialog the target opens stays on that desktop and is listed in "windows".
     A Drive also gets a window station of its own, so a clipboard of its own and no way to send keys to the
     user. AhkProbeIsolation.ahk proves both there first; a drive that is not isolated does not start.
+    Creating the station needs an elevated shell; what runs in it has the user's normal token.
     -VisibleDesktop runs on the user's desktop instead.
 
     Verdicts, worst first, and exit codes:
@@ -86,7 +87,7 @@ public sealed class AhkProbeSandbox : IDisposable {
     [DllImport("kernel32.dll")] static extern bool TerminateProcess(IntPtr h, uint code);
     [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern IntPtr CreateJobObjectW(IntPtr sa, string name);
     [DllImport("kernel32.dll")] static extern bool SetInformationJobObject(IntPtr job, int cls, ref JOB_EXTENDED info, int size);
-    [DllImport("kernel32.dll")] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr proc);
+    [DllImport("kernel32.dll", SetLastError = true)] static extern bool AssignProcessToJobObject(IntPtr job, IntPtr proc);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateDesktopW(string name, IntPtr dev, IntPtr dm, uint flags, uint access, IntPtr sa);
     [DllImport("user32.dll")] static extern bool CloseDesktop(IntPtr h);
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateWindowStationW(string name, uint flags, uint access, IntPtr sa);
@@ -102,28 +103,90 @@ public sealed class AhkProbeSandbox : IDisposable {
     [DllImport("user32.dll")] static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("user32.dll")] static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, IntPtr l, uint f, uint ms, out IntPtr r);
 
+    // Only the window station needs elevation. What runs in it gets a normal user's token: WebView2 restarts its browser without
+    // elevation on the user's own desktop, where it cannot find the app's window (0x80070578).
+    [StructLayout(LayoutKind.Sequential)] struct SID_AND_ATTRIBUTES { public IntPtr Sid; public uint Attributes; }
+    [DllImport("kernel32.dll")] static extern IntPtr GetCurrentProcess();
+    [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr p);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool OpenProcessToken(IntPtr p, uint access, out IntPtr t);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool CreateRestrictedToken(IntPtr t, uint flags, uint nDisable, IntPtr disable, uint nDelete, IntPtr delete, uint nRestrict, IntPtr restrict, out IntPtr result);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetTokenInformation(IntPtr t, int cls, ref SID_AND_ATTRIBUTES info, int size);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool SetTokenInformation(IntPtr t, int cls, ref IntPtr info, int size);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetTokenInformation(IntPtr t, int cls, out int info, int size, out int needed);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool ConvertStringSidToSidW(string s, out IntPtr sid);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool ConvertStringSecurityDescriptorToSecurityDescriptorW(string s, uint rev, out IntPtr sd, IntPtr size);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool GetSecurityDescriptorDacl(IntPtr sd, out bool present, out IntPtr acl, out bool defaulted);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateProcessAsUserW(IntPtr token, string app, StringBuilder cmd, IntPtr pa, IntPtr ta, bool inherit, uint flags, IntPtr env, string dir, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
+    [DllImport("user32.dll")] static extern IntPtr GetShellWindow();
+    [DllImport("kernel32.dll", SetLastError = true)] static extern IntPtr OpenProcess(uint access, bool inherit, uint pid);
+    [DllImport("kernel32.dll")] static extern IntPtr GetEnvironmentStringsW();
+    [DllImport("kernel32.dll")] static extern bool FreeEnvironmentStringsW(IntPtr env);
+    [DllImport("advapi32.dll", SetLastError = true)] static extern bool DuplicateTokenEx(IntPtr t, uint access, IntPtr sa, int level, int type, out IntPtr result);
+    [DllImport("advapi32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern bool CreateProcessWithTokenW(IntPtr token, uint logon, string app, StringBuilder cmd, uint flags, IntPtr env, string dir, ref STARTUPINFO si, out PROCESS_INFORMATION pi);
+    static int ElevationType(IntPtr token) { int type, needed; Must(GetTokenInformation(token, 18, out type, 4, out needed), "TokenElevationType"); return type; }
+    // With UAC on, an administrator has two tokens. One made from the elevated one stays marked as such, and WebView2 still leaves:
+    // take the other one, which the user's own desktop runs with.
+    static IntPtr ShellToken() {
+        uint pid; IntPtr process, own, token;
+        GetWindowThreadProcessId(GetShellWindow(), out pid);
+        process = OpenProcess(0x1000, false, pid); Must(process != IntPtr.Zero, "OpenProcess on the shell");
+        Must(OpenProcessToken(process, 0xA, out own), "OpenProcessToken on the shell");
+        Must(DuplicateTokenEx(own, 0x18B, IntPtr.Zero, 2, 1, out token), "DuplicateTokenEx");
+        CloseHandle(own); CloseHandle(process);
+        return token;
+    }
+    static void Must(bool ok, string what) { if (!ok) throw new InvalidOperationException(what + " failed: " + Marshal.GetLastWin32Error()); }
+    static IntPtr Descriptor(string label) {
+        IntPtr sd; string user = System.Security.Principal.WindowsIdentity.GetCurrent().User.Value;
+        Must(ConvertStringSecurityDescriptorToSecurityDescriptorW("D:(A;;GA;;;SY)(A;;GA;;;BA)(A;;GA;;;" + user + ")" + label, 1, out sd, IntPtr.Zero), "The security descriptor");
+        return sd;
+    }
+    // An administrator with one token only, such as on a CI runner, has no other one to take.
+    static IntPtr RestrictedToken() {
+        IntPtr own, token, sid, acl; bool present, defaulted;
+        Must(OpenProcessToken(GetCurrentProcess(), 0xF01FF, out own), "OpenProcessToken");
+        Must(CreateRestrictedToken(own, 4, 0, IntPtr.Zero, 0, IntPtr.Zero, 0, IntPtr.Zero, out token), "CreateRestrictedToken");   // LUA_TOKEN
+        CloseHandle(own);
+        Must(ConvertStringSidToSidW("S-1-16-8192", out sid), "ConvertStringSidToSid");                                           // medium integrity
+        var label = new SID_AND_ATTRIBUTES(); label.Sid = sid; label.Attributes = 0x20;
+        Must(SetTokenInformation(token, 25, ref label, Marshal.SizeOf(typeof(SID_AND_ATTRIBUTES)) + 12), "TokenIntegrityLevel");
+        IntPtr sd = Descriptor("");
+        Must(GetSecurityDescriptorDacl(sd, out present, out acl, out defaulted), "GetSecurityDescriptorDacl");
+        Must(SetTokenInformation(token, 6, ref acl, IntPtr.Size), "TokenDefaultDacl");
+        LocalFree(sid); LocalFree(sd);
+        return token;
+    }
+    public string TokenInfo; bool lower;
+
     IntPtr hDesk, hJob, hProc, hStation; string desktop; bool guest; Thread outThread, errThread;
     readonly StringBuilder err = new StringBuilder();
     public readonly ConcurrentQueue<string> Lines = new ConcurrentQueue<string>();
     public int Pid; public string Station;
 
-    // host: start on that sandbox's desktop and in its job; the host must be disposed last.
+    // host: start on that sandbox's desktop, in a job of its own; the host must be disposed last. One job cannot hold both: each process
+    // that CreateProcessWithTokenW starts is already in a job of its own, and a job can be nested in only one other.
     // station: the desktop is in a window station of its own, which has its own clipboard and never any keyboard input.
     public int Start(string exe, string args, string workDir, bool hidden, AhkProbeSandbox host, bool station) {
-        if (host != null) { guest = true; hDesk = host.hDesk; hJob = host.hJob; desktop = host.desktop; }
+        lower = station;
+        if (host != null) { guest = true; hDesk = host.hDesk; desktop = host.desktop; }
         else Isolate(hidden, station);
+        hJob = CreateJobObjectW(IntPtr.Zero, null);
+        var lim = new JOB_EXTENDED(); lim.Basic.LimitFlags = 0x2000;                                // KILL_ON_JOB_CLOSE
+        if (!SetInformationJobObject(hJob, 9, ref lim, Marshal.SizeOf(typeof(JOB_EXTENDED)))) throw new InvalidOperationException("SetInformationJobObject failed");
         return Launch(exe, args, workDir);
     }
 
     void Isolate(bool hidden, bool station) {
         string name = "ahkprobe-" + Guid.NewGuid().ToString("N").Substring(0, 8);
         if (station) {
-            hStation = CreateWindowStationW(name, 0, 0x10000000, IntPtr.Zero);                     // GENERIC_ALL
+            var sa = new SECURITY_ATTRIBUTES(); sa.nLength = Marshal.SizeOf(typeof(SECURITY_ATTRIBUTES)); sa.lpSecurityDescriptor = Descriptor("S:(ML;;NW;;;LW)");
+            IntPtr access = Marshal.AllocHGlobal(sa.nLength); Marshal.StructureToPtr(sa, access, false);
+            hStation = CreateWindowStationW(name, 0, 0x10000000, access);                          // GENERIC_ALL
             if (hStation == IntPtr.Zero) throw new InvalidOperationException("CreateWindowStation failed (it needs an elevated shell): " + Marshal.GetLastWin32Error());
             IntPtr own = GetProcessWindowStation();
             if (!SetProcessWindowStation(hStation)) throw new InvalidOperationException("SetProcessWindowStation failed: " + Marshal.GetLastWin32Error());
             int error;
-            try { hDesk = CreateDesktopW("drive", IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, IntPtr.Zero); error = Marshal.GetLastWin32Error(); }
+            try { hDesk = CreateDesktopW("drive", IntPtr.Zero, IntPtr.Zero, 0, 0x10000000, access); error = Marshal.GetLastWin32Error(); }
             finally { SetProcessWindowStation(own); }
             if (hDesk == IntPtr.Zero) throw new InvalidOperationException("CreateDesktop failed: " + error);
             Station = name; desktop = name + "\\drive";
@@ -132,9 +195,6 @@ public sealed class AhkProbeSandbox : IDisposable {
             if (hDesk == IntPtr.Zero) throw new InvalidOperationException("CreateDesktop failed: " + Marshal.GetLastWin32Error());
             desktop = "WinSta0\\" + name;
         }
-        hJob = CreateJobObjectW(IntPtr.Zero, null);
-        var lim = new JOB_EXTENDED(); lim.Basic.LimitFlags = 0x2000;                                // KILL_ON_JOB_CLOSE
-        if (!SetInformationJobObject(hJob, 9, ref lim, Marshal.SizeOf(typeof(JOB_EXTENDED)))) throw new InvalidOperationException("SetInformationJobObject failed");
     }
 
     int Launch(string exe, string args, string workDir) {
@@ -147,11 +207,24 @@ public sealed class AhkProbeSandbox : IDisposable {
         si.dwFlags = 0x100; si.hStdOutput = outW; si.hStdError = errW; si.lpDesktop = desktop;      // STARTF_USESTDHANDLES
         PROCESS_INFORMATION pi;
         var cmd = new StringBuilder("\"" + exe + "\" " + args);
-        if (!CreateProcessW(null, cmd, IntPtr.Zero, IntPtr.Zero, true, 0x4 | 0x08000000, IntPtr.Zero, workDir, ref si, out pi))   // SUSPENDED | NO_WINDOW
+        if (lower) {
+            IntPtr own; Must(OpenProcessToken(GetCurrentProcess(), 8, out own), "OpenProcessToken");
+            bool split = ElevationType(own) == 2; CloseHandle(own);                                  // TokenElevationTypeFull
+            IntPtr token = split ? ShellToken() : RestrictedToken(); int elevated, needed;
+            GetTokenInformation(token, 20, out elevated, 4, out needed);
+            TokenInfo = (split ? "shell" : "restricted") + " elevated=" + elevated + " type=" + ElevationType(token);
+            if (split) {
+                IntPtr env = GetEnvironmentStringsW();                                               // without it, the child gets the user's default environment
+                Must(CreateProcessWithTokenW(token, 0, null, cmd, 0x4 | 0x08000000 | 0x400, env, workDir, ref si, out pi), "CreateProcessWithToken");
+                FreeEnvironmentStringsW(env);
+            } else Must(CreateProcessAsUserW(token, null, cmd, IntPtr.Zero, IntPtr.Zero, true, 0x4 | 0x08000000, IntPtr.Zero, workDir, ref si, out pi), "CreateProcessAsUser");
+            CloseHandle(token);
+        } else if (!CreateProcessW(null, cmd, IntPtr.Zero, IntPtr.Zero, true, 0x4 | 0x08000000, IntPtr.Zero, workDir, ref si, out pi))   // SUSPENDED | NO_WINDOW
             throw new InvalidOperationException("CreateProcess failed: " + Marshal.GetLastWin32Error());
         hProc = pi.hProcess; Pid = pi.dwProcessId;
         bool assigned = AssignProcessToJobObject(hJob, hProc);
-        if (!assigned) { TerminateProcess(hProc, 1); throw new InvalidOperationException("AssignProcessToJobObject failed: " + Marshal.GetLastWin32Error()); }
+        int assignError = Marshal.GetLastWin32Error();
+        if (!assigned) { TerminateProcess(hProc, 1); throw new InvalidOperationException("AssignProcessToJobObject failed: " + assignError); }
         ResumeThread(pi.hThread); CloseHandle(pi.hThread); CloseHandle(outW); CloseHandle(errW);
 
         outThread = new Thread(() => Pump(outR, s => Lines.Enqueue(s))); outThread.IsBackground = true; outThread.Start();
@@ -202,7 +275,7 @@ public sealed class AhkProbeSandbox : IDisposable {
 
     public void Dispose() {
         if (hProc != IntPtr.Zero && !HasExited()) Kill();
-        if (guest) hJob = hDesk = IntPtr.Zero;                                   // the host's
+        if (guest) hDesk = IntPtr.Zero;                                          // the host's
         if (hJob != IntPtr.Zero) { CloseHandle(hJob); hJob = IntPtr.Zero; }      // kill-on-close ends any child the target started
         if (hProc != IntPtr.Zero) { CloseHandle(hProc); hProc = IntPtr.Zero; }
         if (hDesk != IntPtr.Zero) { CloseDesktop(hDesk); hDesk = IntPtr.Zero; }
@@ -406,7 +479,7 @@ foreach ($name in $childEnv.Keys) {
 try { $spawnedPid = $sb.Start($exe, (($argList | ForEach-Object { "`"$_`"" }) -join ' '), $workDir, -not $VisibleDesktop, $station, $drive) }   # the only process this script may ever kill
 finally { foreach ($name in $savedEnv.Keys) { [Environment]::SetEnvironmentVariable($name, $savedEnv[$name]) } }
 if ($drive) {
-    Write-DriveJson 'session.json' ([ordered]@{ pid = $spawnedPid; port = $port; desktop = $result.desktop; script = $target; workDir = $work; localAppData = $localAppData; isolation = $result.isolation.found })
+    Write-DriveJson 'session.json' ([ordered]@{ pid = $spawnedPid; port = $port; desktop = $result.desktop; script = $target; workDir = $work; localAppData = $localAppData; isolation = $result.isolation.found; token = $sb.TokenInfo })
 }
 $lines = $sb.Lines
 $deadline = $started.AddSeconds($TimeoutSec)

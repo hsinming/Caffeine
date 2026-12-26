@@ -22,6 +22,12 @@ test('denies the commands that broke before', () => {
   assert.equal(rule('PowerShell', `& 'C:\\Program Files\\AutoHotkey\\v2\\AutoHotkey64.exe' /ErrorStdOut /Validate main.ahk 2>&1 | Out-String; "exit=$LASTEXITCODE"`), 'raw-ahk-interpreter');
   assert.equal(rule('PowerShell', `$ahk='C:\\Program Files\\AutoHotkey\\v2\\AutoHotkey64.exe'; $files = git ls-files -- '*.ahk' | Where-Object { $_ -notmatch '^Lib/' }; foreach($f in $files){ $o = & $ahk /ErrorStdOut /Validate $f 2>&1 | Out-String }`), 'raw-ahk-interpreter');
   assert.equal(rule('Bash', `MSYS_NO_PATHCONV=1 timeout 15 "C:\\Program Files\\AutoHotkey\\v2\\AutoHotkey64.exe" tools/Tool.ahk`), 'raw-ahk-interpreter');
+  // 2026-12-22: junctions left in the scratchpad; the logoff of 2026-12-26 emptied the repos they pointed to.
+  assert.equal(rule('PowerShell', 'foreach ($k in $map.Keys) { if (-not (Test-Path "$root\\$k")) { New-Item -ItemType Junction -Path "$root\\$k" -Target "$pp\\$($map[$k])" | Out-Null } }'), 'directory-link');
+  assert.equal(rule('PowerShell', "New-Item -Path link -Target ..\\repo -ItemType 'SymbolicLink'"), 'directory-link');
+  assert.equal(rule('PowerShell', 'ni -Path link `\n  -Type:Junction `\n  -Target ..\\repo'), 'directory-link');
+  assert.equal(rule('PowerShell', 'cmd /c mklink /J "$env:TEMP\\repo" ..\\repo'), 'directory-link');
+  assert.equal(rule('Bash', 'cmd //c mklink //D link target'), 'directory-link');
 });
 
 test('passes the supported ways', () => {
@@ -35,6 +41,9 @@ test('passes the supported ways', () => {
     ['PowerShell', '& .\\.claude\\skills\\ahk-ctx-script-debugging\\scripts\\Invoke-AhkProbe.ps1 -Script main.ahk -Mode Validate'],
     ['PowerShell', '.\\run-tests.ps1 -Pattern test_Example 2>&1 | Select-Object -Last 4'],
     ['PowerShell', '$p = Get-CimInstance Win32_Process -Filter "Name LIKE \'AutoHotkey%\'"; (Get-Command AutoHotkey64.exe).Source'],
+    ['PowerShell', 'New-Item -ItemType Directory -Force $root | Out-Null; Get-ChildItem $root | Where-Object LinkType -eq Junction'],
+    ['PowerShell', "Select-String -Path *.md -Pattern 'mklink|ItemType Junction'"],
+    ['Bash', 'grep -rn mklink /d/work/repo'],
   ]) assert.equal(decide(tool, c), null, c);
 });
 
