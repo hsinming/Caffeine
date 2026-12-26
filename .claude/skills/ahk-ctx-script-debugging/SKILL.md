@@ -246,7 +246,8 @@ node "<skill>\scripts\AppDrive.mjs" $e stop
   key input, hotkey registration and cursor changes. `AhkProbeIsolation.ahk` proves the first two before anything else runs
   there (`isolation` in `session.json` and `result.json`); a drive that is not isolated does not start. `isolation.userClipboard`
   holds sequence numbers of the user's clipboard, never its content: all equal means it did not change.
-  Creating the station needs an elevated shell.
+  Creating the station needs an elevated shell. The app and the stand-in run in it with the user's normal token (`token` in
+  `session.json`): WebView2 leaves the station when its host is elevated, and fails with `0x80070578`.
 - **Keys and active window**: a station without a user has neither, so `AhkProbeInput.ahk` supplies them inside the app.
   Send the registered message `AppDriveForeground` (wParam: the window) to the app's main window from a process of the stand-in:
   that window is then the active one. `Send` hands `^c`, `^v` and `^a` to its focused control and throws on any other key;

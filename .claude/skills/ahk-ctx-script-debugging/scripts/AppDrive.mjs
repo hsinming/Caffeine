@@ -38,9 +38,10 @@ async function findPage() {
   if (pages.length !== 1) throw new Error(`${pages.length} pages match, want 1 (--page narrows): ${pages.map(p => p.url).join(' ')}`);
   return pages[0];
 }
+let ws;
 async function connect(waitMs = 5000) {
   const page = await until(waitMs, 'no page', findPage);
-  const ws = new WebSocket(page.webSocketDebuggerUrl);
+  ws = new WebSocket(page.webSocketDebuggerUrl);
   await new Promise((ok, no) => { ws.onopen = ok; ws.onerror = () => no(new Error('CDP connection failed')); });
   const waiting = new Map();
   let id = 0;
@@ -143,4 +144,6 @@ try {
 step.ms = Date.now() - started;
 if (fs.existsSync(dir)) fs.appendFileSync(file('steps.jsonl'), JSON.stringify(step) + '\n');
 console.log(JSON.stringify(step));
-process.exit(step.ok ? 0 : 1);
+// Not process.exit(): Node 24 on Windows crashes in it while a socket is open, and the exit code is lost.
+process.exitCode = step.ok ? 0 : 1;
+ws?.close();
