@@ -38,7 +38,7 @@ AutoHotkey v2 tray app that prevents Windows sleep/display-off via `SetThreadExe
 
 ### AHK reference
 
-The project skills `.claude/skills/ahk-ctx-*` are the AHK v2 reference: `ahk-ctx-core`, `ahk-ctx-logic`, `ahk-ctx-system`, `ahk-ctx-ui` for language and API rules, `ahk-ctx-script-debugging` for a failing script, `ahk-ctx-review` for review.
+The `ahk-ctx-*` skills are the AHK v2 reference. They come with the shell guard from the maintainer's private `home-repo-env` plugin, so an outside clone does not have them; the tests and the build do not need it: `ahk-ctx-core`, `ahk-ctx-logic`, `ahk-ctx-system`, `ahk-ctx-ui` for language and API rules, `ahk-ctx-script-debugging` for a failing script, `ahk-ctx-review` for review.
 
 ## Closed Loop
 
