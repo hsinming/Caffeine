@@ -1,9 +1,6 @@
 {
   "enabledPlugins": {
-    "home-repo-env@home-repo": true,
-    "mattpocock-skills@mattpocock": true,
-    "ponytail@ponytail": true,
-    "asd-ste100@asd-ste100": true
+    "home-repo-env@home-repo": true
   },
   "permissions": {
     "additionalDirectories": [
