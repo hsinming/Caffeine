@@ -15,15 +15,12 @@ AutoHotkey v2 tray app that prevents Windows sleep/display-off via `SetThreadExe
 
 ## File Editing
 
-- **`.ahk` files**: the `edit` tool has escape, CRLF and Unicode bugs on them. Use PowerShell and keep the UTF-8 BOM:
+- **`.ahk` files**: change them with the Edit tool, never with a text replacement written back from the shell. An edit tool can drop the BOM or turn CRLF into LF without a visible diff, so check each edited file afterwards (PowerShell; expect `BOM=True bareLF=0`):
   ```powershell
-  $p = "caffeine.ahk"
-  $enc = New-Object System.Text.UTF8Encoding $true
-  $c = [System.IO.File]::ReadAllText($p, $enc)
-  $c = $c.Replace('old text', 'new text')
-  [System.IO.File]::WriteAllText($p, $c, $enc)
+  $b = [IO.File]::ReadAllBytes((Resolve-Path "caffeine.ahk"))
+  "BOM=$($b[0] -eq 0xEF -and $b[1] -eq 0xBB -and $b[2] -eq 0xBF) bareLF=$([regex]::Matches([Text.Encoding]::UTF8.GetString($b), '(?<!\r)\n').Count)"
   ```
-  For a full rewrite, use the `write` tool.
+  For a full rewrite, use the Write tool, then run the same check.
 - **Encodings**: `*.ahk` UTF-8 **with BOM**; `*.md` UTF-8 no BOM; `*.ini` UTF-16 LE.
 
 ## AHK v2 Conventions & Gotchas
