@@ -6,13 +6,13 @@ git diff --quiet || {
     echo "pre-commit: stage them (git add) or stash them, then commit again." >&2
     exit 1
 }
-powershell -NoProfile -ExecutionPolicy Bypass -File ./test.ps1 || {
+pwsh -NoProfile -File ./test.ps1 || {
     echo "pre-commit: tests failed, commit rejected. Read test-result.json for details." >&2
     exit 1
 }
 # Build to a temp path so a running Caffeine.exe cannot lock the output.
 out="$(mktemp -d)/Caffeine.exe"
-powershell -NoProfile -ExecutionPolicy Bypass -File ./build.ps1 -Output "$out" || {
+pwsh -NoProfile -File ./build.ps1 -Output "$out" || {
     rm -rf "$(dirname "$out")"
     echo "pre-commit: build failed, commit rejected." >&2
     exit 1
